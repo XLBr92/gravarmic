@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Captura de Áudio</title>
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            text-align: center;
+            padding: 20px;
+        }
+        button, select {
+            margin: 10px;
+            padding: 10px;
+            font-size: 16px;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <h1>Captura de Áudio - Entrada e Saída</h1>
+    <p>Selecione o dispositivo de áudio e inicie a gravação.</p>
+
+    <label for="audioDevices">Dispositivos de Áudio:</label>
+    <select id="audioDevices"></select>
+    
+    <br><br>
+    <button id="startBtn" disabled>Iniciar Gravação</button>
+    <button id="stopBtn" disabled>Parar Gravação</button>
+    
+    <p id="status">Status: Aguardando...</p>
+    
+    <h3>Áudio Gravado:</h3>
+    <ul id="audioList"></ul>
+
+    <script>
+        let mediaRecorder;
+        let audioChunks = [];
+        const audioDevicesSelect = document.getElementById('audioDevices');
+        const startBtn = document.getElementById('startBtn');
+        const stopBtn = document.getElementById('stopBtn');
+        const statusText = document.getElementById('status');
+        const audioList = document.getElementById('audioList');
+
+        // Listar dispositivos de áudio disponíveis
+        async function getAudioDevices() {
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            const audioDevices = devices.filter(device => device.kind === 'audioinput');
+            
+            audioDevicesSelect.innerHTML = '';
+            audioDevices.forEach(device => {
+                const option = document.createElement('option');
+                option.value = device.deviceId;
+                option.textContent = device.label || `Dispositivo ${audioDevicesSelect.length + 1}`;
+                audioDevicesSelect.appendChild(option);
+            });
+
+            if (audioDevices.length > 0) {
+                startBtn.disabled = false;
+            } else {
+                alert('Nenhum dispositivo de áudio encontrado.');
+            }
+        }
+
+        // Inicializar o gravador com o dispositivo selecionado
+        async function setupRecorder() {
+            const selectedDeviceId = audioDevicesSelect.value;
+            const stream = await navigator.mediaDevices.getUserMedia({
+                audio: { deviceId: selectedDeviceId ? { exact: selectedDeviceId } : undefined }
+            });
+
+            mediaRecorder = new MediaRecorder(stream);
+            mediaRecorder.ondataavailable = event => audioChunks.push(event.data);
+
+            mediaRecorder.onstop = () => {
+                const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+                audioChunks = [];
+
+                // Criar link para download
+                const audioURL = URL.createObjectURL(audioBlob);
+                const audioElement = document.createElement('audio');
+                audioElement.controls = true;
+                audioElement.src = audioURL;
+
+                const downloadLink = document.createElement('a');
+                downloadLink.href = audioURL;
+                downloadLink.download = `gravacao_${Date.now()}.wav`;
+                downloadLink.textContent = 'Baixar Áudio';
+
+                const listItem = document.createElement('li');
+                listItem.appendChild(audioElement);
+                listItem.appendChild(downloadLink);
+                audioList.appendChild(listItem);
+            };
+        }
+
+        // Eventos de clique
+        startBtn.addEventListener('click', async () => {
+            if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+                await setupRecorder();
+                mediaRecorder.start();
+                statusText.textContent = 'Status: Gravando...';
+                startBtn.disabled = true;
+                stopBtn.disabled = false;
+            }
+        });
+
+        stopBtn.addEventListener('click', () => {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
+                statusText.textContent = 'Status: Gravação finalizada.';
+                startBtn.disabled = false;
+                stopBtn.disabled = true;
+            }
+        });
+
+        // Carregar dispositivos ao iniciar a página
+        getAudioDevices();
+    </script>
+</body>
+</html>
